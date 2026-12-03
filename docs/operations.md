@@ -564,14 +564,12 @@ link points at the root of the host and drops the prefix.
    podman_monitoring_caddy_extra_ports: [8443]
    ```
 
-2. Add a read-only deploy key on `nayrosk/alif` (`ssh-keygen -t ed25519 -N '' -f alif_deploy`, then
-   `gh repo deploy-key add alif_deploy.pub -R nayrosk/alif`), create a Hyperliquid API wallet on the trading
-   account, a Telegram bot (BotFather) and its chat id, and add the secrets to the vault:
+2. Create a classic GitHub token with the `read:packages` scope only (the bot image `ghcr.io/nayrosk/alif` is
+   private), a Hyperliquid API wallet on the trading account, a Telegram bot (BotFather) and its chat id, and add
+   the secrets to the vault:
 
    ```yaml
-   vault_freqtrade_alif_deploy_key: |
-     -----BEGIN OPENSSH PRIVATE KEY-----
-     ...
+   vault_freqtrade_registry_password: "ghp_..."
    vault_freqtrade_hyperliquid_wallet_address: "0x..."
    vault_freqtrade_hyperliquid_private_key: "0x..."
    vault_freqtrade_telegram_token: "<token>"
@@ -591,8 +589,10 @@ Open `https://<host>:8443/`, add the bot with the URL `https://<host>:8443` and 
 login. Failed logins ban the address like failed basic auth does (`fail2ban_maxretry` in `fail2ban_findtime`, jail
 `freqtrade-auth`).
 
-- Deploy a new strategy: merge it in `nayrosk/alif`, set `freqtrade_alif_version` to the new commit and run the
-  playbook. It checks out that commit and restarts the bot. Open trades resume from the trade database.
+- Deploy a new strategy: merge it in `nayrosk/alif`. Its workflow publishes `ghcr.io/nayrosk/alif:latest`, and the
+  podman auto-update timer of the operator pulls it within 15 minutes (`freqtrade_auto_update_calendar`) and
+  restarts the bot, rolling back when the new image fails to start. Open trades resume from the trade database.
+  No change here. Follow it with `journalctl --user -u podman-auto-update` as the operator.
 - Go live: set `freqtrade_dry_run: false` for the host. Live and dry run keep separate trade databases.
-- Upgrade Freqtrade: Renovate proposes `freqtrade_version` with its digest. Backtest the strategies on the new
-  version in `nayrosk/alif` before merging.
+- Upgrade Freqtrade: change the pinned base of the `Containerfile` in `nayrosk/alif`, after backtesting the
+  strategies on the new version there.

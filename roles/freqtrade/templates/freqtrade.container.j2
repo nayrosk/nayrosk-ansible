@@ -6,12 +6,16 @@ After=network-online.target
 
 [Container]
 Image={{ freqtrade_image }}
+# podman-auto-update.timer pulls a new image of the tag and restarts the unit, rolling back when it fails to start.
+AutoUpdate={{ freqtrade_auto_update }}
+{% if freqtrade_registry_password | length > 0 %}
+Label=io.containers.autoupdate.authfile={{ freqtrade_registry_auth_file }}
+{% endif %}
 # The image runs as ftuser (1000:1000). keep-id maps it to the account that owns the unit, so the bot writes
 # user_data as that account on the host.
 UserNS=keep-id:uid=1000,gid=1000
 # Loopback only: Caddy serves FreqUI and the API on port {{ freqtrade_ui_port }}.
 PublishPort=127.0.0.1:{{ freqtrade_api_port }}:8080
-Volume={{ freqtrade_repo_directory }}:/alif:ro
 Volume={{ freqtrade_user_data_directory }}:/freqtrade/user_data
 Exec=trade --config /alif/user_data/config.json --config /freqtrade/user_data/config.secrets.json --strategy-path /alif/user_data/strategies
 NoNewPrivileges=true

@@ -30,9 +30,9 @@ podman_monitoring_caddy_extra_ports: [8443]
 # freqtrade role: the fixture repository published by tests/e2e/prepare_freqtrade.yml, dry run, no Telegram.
 # Throwaway values in clear on purpose: never reuse them for a real host. The wallet is the zero address and the
 # key a dummy: dry run never signs an order.
-freqtrade_alif_repo: /var/tmp/alif-e2e.git
-freqtrade_alif_version: main
-freqtrade_alif_deploy_key: ""
+freqtrade_image: localhost/alif-e2e:latest
+freqtrade_auto_update: local
+freqtrade_registry_password: ""
 freqtrade_hyperliquid_wallet_address: "0x0000000000000000000000000000000000000000"
 freqtrade_hyperliquid_private_key: "0x0000000000000000000000000000000000000000000000000000000000000001"
 freqtrade_telegram_enabled: false

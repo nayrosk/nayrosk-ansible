@@ -1,7 +1,9 @@
 # freqtrade
 
 Runs the Alif trading bot ([Freqtrade](https://www.freqtrade.io/), strategies in `nayrosk/alif`) as a rootless
-Podman quadlet of the operator account, and serves FreqUI and the REST API through a Caddy site of its own. Used
+Podman quadlet of the operator account, from the image `nayrosk/alif` publishes on every merge into `main`
+(`ghcr.io/nayrosk/alif:latest`). The podman auto-update timer of the operator follows that tag: strategies deploy
+without this role, which pins no strategy version and no Freqtrade release. It and serves FreqUI and the REST API through a Caddy site of its own. Used
 by `playbooks/install_freqtrade.yml` on hosts of the `freqtrade` group.
 
 ## What it does
@@ -13,15 +15,19 @@ by `playbooks/install_freqtrade.yml` on hosts of the `freqtrade` group.
    short. The message names the vault variables and never shows the values.
 3. As the operator:
    - creates `~/.freqtrade` and `~/.freqtrade/user_data` (0700);
-   - installs the deploy key `~/.freqtrade/deploy_key` (0600) when `freqtrade_alif_deploy_key` is not empty;
-   - checks out `freqtrade_alif_repo` at `freqtrade_alif_version` in `~/.freqtrade/alif`, discarding local edits;
+   - writes the registry login `~/.freqtrade/registry-auth.json` (0600) when `freqtrade_registry_password` is not
+     empty;
    - renders `~/.freqtrade/user_data/config.secrets.json` (0600): dry run, trade database, Hyperliquid API wallet,
      Telegram, API server;
-   - pulls `docker.io/freqtradeorg/freqtrade@<freqtrade_image_digest>` when it is missing;
-   - installs `~/.config/containers/systemd/freqtrade.container`: the checkout mounted read-only at `/alif`, the
-     writable `user_data`, the API on `127.0.0.1:<freqtrade_api_port>`, `UserNS=keep-id:uid=1000,gid=1000` so the
-     bot writes its files as the operator, health check on `/api/v1/ping`;
-   - restarts the unit when the checkout, the secrets or the quadlet changed, starts it and waits for the API.
+   - pulls `freqtrade_image` when it is missing;
+   - installs `~/.config/containers/systemd/freqtrade.container`: `freqtrade_image` with
+     `AutoUpdate=<freqtrade_auto_update>` and the registry login as its auto-update auth file, the writable
+     `user_data`, the API on `127.0.0.1:<freqtrade_api_port>`, `UserNS=keep-id:uid=1000,gid=1000` so the bot writes
+     its files as the operator, health check on `/api/v1/ping`;
+   - sets the calendar of `podman-auto-update.timer` to `freqtrade_auto_update_calendar` (drop-in
+     `10-freqtrade.conf`) and enables it. On a new image of the tag, podman restarts the unit, and rolls back to
+     the previous image when the new one fails to start;
+   - restarts the unit when the secrets or the quadlet changed, starts it and waits for the API.
 4. Installs the Caddy site `~/.caddy/sites.d/freqtrade.caddy` through the `podman_monitoring` route entry point
    (`podman_monitoring_route_type: site`): HTTPS on `freqtrade_ui_port` with the local_ca certificate, JSON access
    log `~/.caddy/logs/freqtrade-access.log`, proxy to the API. FreqUI references its files from the root
@@ -37,13 +43,15 @@ by `playbooks/install_freqtrade.yml` on hosts of the `freqtrade` group.
 - Use a Hyperliquid API wallet: it signs orders for the main account and cannot withdraw. Fund the main account
   with the trading capital only.
 - The strategy places its stop loss on the exchange. Stopping or restarting the unit leaves open orders in place,
-  and the trade database in `~/.freqtrade/user_data` lets the bot resume its open trades.
+  and the trade database in `~/.freqtrade/user_data` lets the bot resume its open trades. This holds for the
+  restarts of podman auto-update too: a merge in `nayrosk/alif` reaches the running bot within
+  `freqtrade_auto_update_calendar`, so backtest a strategy before merging it.
 
 ## Requirements
 
 - `playbooks/install_base.yml` ran on the host, with `freqtrade_ui_port` (8443 by default) in
   `podman_monitoring_caddy_extra_ports`.
-- Vault variables: `vault_freqtrade_alif_deploy_key`, `vault_freqtrade_hyperliquid_wallet_address`,
+- Vault variables: `vault_freqtrade_registry_password` (private image), `vault_freqtrade_hyperliquid_wallet_address`,
   `vault_freqtrade_hyperliquid_private_key`, `vault_freqtrade_telegram_token`, `vault_freqtrade_telegram_chat_id`,
   `vault_freqtrade_api_password`, `vault_freqtrade_api_jwt_secret_key`, `vault_freqtrade_api_ws_token`.
 
@@ -52,11 +60,11 @@ by `playbooks/install_freqtrade.yml` on hosts of the `freqtrade` group.
 <!-- BEGIN VARIABLES -->
 | Variable | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
-| `freqtrade_version` | str | pinned in `defaults/main.yml` | no | Freqtrade release, documentation only. The image is pulled by `freqtrade_image_digest`. |
-| `freqtrade_image_digest` | str | pinned in `defaults/main.yml` | no | Digest of `docker.io/freqtradeorg/freqtrade:<freqtrade_version>` the quadlet runs. |
-| `freqtrade_alif_repo` | str | `git@github.com:nayrosk/alif.git` | no | Git repository holding `user_data/strategies/` and `user_data/config.json`. |
-| `freqtrade_alif_version` | str | pinned in `defaults/main.yml` | yes | Commit of `freqtrade_alif_repo` deployed on the host. Use a full SHA. A change restarts the bot. |
-| `freqtrade_alif_deploy_key` | str | secret | yes | Read-only deploy key of `freqtrade_alif_repo`, OpenSSH private key. Empty for a repository that needs no key. The role default aliases the vault variable `vault_freqtrade_alif_deploy_key`. |
+| `freqtrade_image` | str | `ghcr.io/nayrosk/alif:latest` | no | Bot image, with the configuration at `/alif/user_data/config.json` and the strategies in `/alif/user_data/strategies/`. `nayrosk/alif` publishes it on every merge into `main`. The role pulls it when missing; podman auto-update pulls later versions of the tag. |
+| `freqtrade_auto_update` | str | `registry` | no | podman auto-update policy of the container. `registry` follows the tag on its registry, `local` an image built on the host. |
+| `freqtrade_auto_update_calendar` | str | `*:0/15` | no | systemd calendar of the podman auto-update timer of `freqtrade_user`, the longest delay between a merge in `nayrosk/alif` and the bot running it. Applies to every container of that account with an auto-update policy. |
+| `freqtrade_registry_username` | str | `nayrosk` | no | Login on the registry of `freqtrade_image`. |
+| `freqtrade_registry_password` | str | secret | no | Password on the registry of `freqtrade_image`. Empty skips the login, for a public or local image. For GHCR, a classic GitHub token with the `read:packages` scope only. The role default aliases the vault variable `vault_freqtrade_registry_password`, empty when it is absent. |
 | `freqtrade_dry_run` | bool | `true` | no | Simulated trading on live prices. Set to false only to trade real funds. The trade database differs between the two modes (`tradesv3.dryrun.sqlite` and `tradesv3.sqlite`). |
 | `freqtrade_dry_run_wallet` | float | `1000` | no | Starting balance of the simulated wallet, in the stake currency of the strategy configuration. |
 | `freqtrade_hyperliquid_wallet_address` | str | secret | yes | Address of the Hyperliquid main account. The role default aliases the vault variable `vault_freqtrade_hyperliquid_wallet_address`. |
