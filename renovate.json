@@ -26,15 +26,6 @@
   },
   "customManagers": [
     {
-      "description": "Freqtrade image tag and digest (docker.io/freqtradeorg/freqtrade:<version>@<digest>); the two lines of roles/freqtrade/defaults/main.yml stay together",
-      "customType": "regex",
-      "managerFilePatterns": ["/^roles/freqtrade/defaults/main\\.yml$/"],
-      "matchStrings": ["freqtrade_version:\\s*\"(?<currentValue>[^\"]+)\"\\s*\\nfreqtrade_image_digest:\\s*\"(?<currentDigest>sha256:[0-9a-f]+)\""],
-      "datasourceTemplate": "docker",
-      "depNameTemplate": "freqtradeorg/freqtrade",
-      "versioningTemplate": "regex:^(?<major>\\d{4})\\.(?<minor>\\d+)(\\.(?<patch>\\d+))?$"
-    },
-    {
       "description": "Caddy image tag (docker.io/library/caddy:<version>-alpine)",
       "customType": "regex",
       "managerFilePatterns": ["/^roles/podman_monitoring/defaults/main\\.yml$/"],

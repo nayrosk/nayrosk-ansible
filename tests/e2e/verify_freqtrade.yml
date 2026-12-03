@@ -45,6 +45,32 @@
       delay: 5
       until: verify_freqtrade_health.stdout | default('') | trim == 'healthy'
 
+    - name: Read the containers podman auto-update follows, as the operator
+      ansible.builtin.command: podman auto-update --dry-run --format {{ '{{.Unit}}' }}
+      become: true
+      become_user: operator
+      environment: "{{ verify_operator_environment }}"
+      register: verify_auto_update
+      changed_when: false
+
+    - name: Read the state of the podman auto-update timer
+      ansible.builtin.systemd_service:
+        name: podman-auto-update.timer
+        scope: user
+      become: true
+      become_user: operator
+      environment: "{{ verify_operator_environment }}"
+      register: verify_auto_update_timer
+
+    - name: Check podman auto-update follows the bot on its timer
+      ansible.builtin.assert:
+        that:
+          - "'freqtrade.service' in verify_auto_update.stdout_lines"
+          - verify_auto_update_timer.status.ActiveState == 'active'
+          - verify_auto_update_timer.status.UnitFileState == 'enabled'
+        fail_msg: "{{ verify_auto_update.stdout_lines }} {{ verify_auto_update_timer.status.ActiveState }}"
+        quiet: true
+
     - name: Read the requests served by the Hyperliquid stand-in
       ansible.builtin.command: journalctl --user -u hyperliquid-mock --no-pager -o cat
       become: true

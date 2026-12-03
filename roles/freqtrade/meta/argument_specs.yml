@@ -3,37 +3,47 @@ argument_specs:
   main:
     short_description: Run the Alif Freqtrade bot as a rootless Podman quadlet, with FreqUI behind Caddy.
     description:
-      - Checks out the strategy repository at a pinned commit, renders the secrets into a configuration file and
-        runs the pinned Freqtrade image as a quadlet of the operator account.
+      - Runs the bot image published by C(nayrosk/alif) (Freqtrade, strategies and base configuration) as a
+        quadlet of the operator account, with the secrets rendered into a configuration file of the host.
+      - The podman auto-update timer of the operator follows the image tag, so a strategy merged in C(nayrosk/alif)
+        deploys without this role.
       - Serves FreqUI and the REST API through a Caddy site of its own on C(freqtrade_ui_port), opens that port in
         UFW and bans repeated failed logins with the fail2ban jail C(freqtrade-auth).
       - Needs C(playbooks/install_base.yml) first, with C(freqtrade_ui_port) in
         C(podman_monitoring_caddy_extra_ports).
     options:
-      freqtrade_version:
+      freqtrade_image:
         type: str
-        description: Freqtrade release, documentation only. The image is pulled by C(freqtrade_image_digest).
-      freqtrade_image_digest:
-        type: str
-        description: Digest of C(docker.io/freqtradeorg/freqtrade:<freqtrade_version>) the quadlet runs.
-      freqtrade_alif_repo:
-        type: str
-        default: git@github.com:nayrosk/alif.git
-        description: Git repository holding C(user_data/strategies/) and C(user_data/config.json).
-      freqtrade_alif_version:
-        type: str
-        required: true
+        default: ghcr.io/nayrosk/alif:latest
         description:
-          - Commit of C(freqtrade_alif_repo) deployed on the host. Use a full SHA.
-          - A change restarts the bot.
-      freqtrade_alif_deploy_key:
+          - Bot image, with the configuration at C(/alif/user_data/config.json) and the strategies in
+            C(/alif/user_data/strategies/). C(nayrosk/alif) publishes it on every merge into C(main).
+          - The role pulls it when missing; podman auto-update pulls later versions of the tag.
+      freqtrade_auto_update:
+        type: str
+        default: registry
+        choices: [registry, local]
+        description: >-
+          podman auto-update policy of the container. C(registry) follows the tag on its registry, C(local) an image
+          built on the host.
+      freqtrade_auto_update_calendar:
+        type: str
+        default: "*:0/15"
+        description:
+          - systemd calendar of the podman auto-update timer of C(freqtrade_user), the longest delay between a merge
+            in C(nayrosk/alif) and the bot running it.
+          - Applies to every container of that account with an auto-update policy.
+      freqtrade_registry_username:
+        type: str
+        default: nayrosk
+        description: Login on the registry of C(freqtrade_image).
+      freqtrade_registry_password:
         type: str
         no_log: true
-        required: true
         description:
-          - Read-only deploy key of C(freqtrade_alif_repo), OpenSSH private key. Empty for a repository that needs
-            no key.
-          - The role default aliases the vault variable C(vault_freqtrade_alif_deploy_key).
+          - Password on the registry of C(freqtrade_image). Empty skips the login, for a public or local image.
+          - For GHCR, a classic GitHub token with the C(read:packages) scope only.
+          - The role default aliases the vault variable C(vault_freqtrade_registry_password), empty when it is absent.
       freqtrade_dry_run:
         type: bool
         default: true

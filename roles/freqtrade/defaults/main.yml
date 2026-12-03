@@ -1,16 +1,16 @@
 ---
-# Freqtrade release (docker.io/freqtradeorg/freqtrade:<version>) and the digest it is pinned to. Keep the two
-# lines together: Renovate updates them as one dependency.
-freqtrade_version: "2026.11"
-freqtrade_image_digest: "sha256:4792be91fdcd98dc68072ea11fd34f5ae6ba56d002db7a6eef81f6379d8a846f"
-# Git repository holding the strategies and the base configuration (user_data/config.json).
-freqtrade_alif_repo: git@github.com:nayrosk/alif.git
-# Commit of freqtrade_alif_repo deployed on the host. A full SHA, so a push to the repository changes nothing
-# until this variable changes.
-freqtrade_alif_version: 33e1e8e91ec12f1439b877081cdeb0a5dda755f2
-# Read-only deploy key of freqtrade_alif_repo (OpenSSH private key). Empty for a repository that needs no key.
-# Aliases the vault variable.
-freqtrade_alif_deploy_key: "{{ vault_freqtrade_alif_deploy_key }}"
+# Bot image: pinned Freqtrade with the strategies and the base configuration under /alif/user_data. nayrosk/alif
+# publishes it on every merge into main; podman auto-update follows the tag, so strategies deploy without Ansible.
+freqtrade_image: ghcr.io/nayrosk/alif:latest
+# podman auto-update policy of the container: registry follows the tag on its registry, local follows an image
+# built on the host.
+freqtrade_auto_update: registry
+# systemd calendar of the podman-auto-update timer of freqtrade_user.
+freqtrade_auto_update_calendar: "*:0/15"
+# Login on the registry of freqtrade_image. An empty password skips the login (public image). For GHCR, a classic
+# GitHub token with the read:packages scope only. The password aliases the vault variable, which may be absent.
+freqtrade_registry_username: nayrosk
+freqtrade_registry_password: "{{ vault_freqtrade_registry_password | default('') }}"
 # Simulated trading on live prices. Set to false only to trade real funds.
 freqtrade_dry_run: true
 # Starting balance of the simulated wallet, in the stake currency.

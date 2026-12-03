@@ -195,11 +195,11 @@ Run the Alif Freqtrade bot in a rootless Podman quadlet, with FreqUI behind Cadd
 
 | Variable | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
-| `freqtrade_version` | str | pinned in `defaults/main.yml` | no | Freqtrade release, documentation only. The image is pulled by `freqtrade_image_digest`. |
-| `freqtrade_image_digest` | str | pinned in `defaults/main.yml` | no | Digest of `docker.io/freqtradeorg/freqtrade:<freqtrade_version>` the quadlet runs. |
-| `freqtrade_alif_repo` | str | `git@github.com:nayrosk/alif.git` | no | Git repository holding `user_data/strategies/` and `user_data/config.json`. |
-| `freqtrade_alif_version` | str | pinned in `defaults/main.yml` | yes | Commit of `freqtrade_alif_repo` deployed on the host. Use a full SHA. A change restarts the bot. |
-| `freqtrade_alif_deploy_key` | str | secret | yes | Read-only deploy key of `freqtrade_alif_repo`, OpenSSH private key. Empty for a repository that needs no key. The role default aliases the vault variable `vault_freqtrade_alif_deploy_key`. |
+| `freqtrade_image` | str | `ghcr.io/nayrosk/alif:latest` | no | Bot image, with the configuration at `/alif/user_data/config.json` and the strategies in `/alif/user_data/strategies/`. `nayrosk/alif` publishes it on every merge into `main`. The role pulls it when missing; podman auto-update pulls later versions of the tag. |
+| `freqtrade_auto_update` | str | `registry` | no | podman auto-update policy of the container. `registry` follows the tag on its registry, `local` an image built on the host. |
+| `freqtrade_auto_update_calendar` | str | `*:0/15` | no | systemd calendar of the podman auto-update timer of `freqtrade_user`, the longest delay between a merge in `nayrosk/alif` and the bot running it. Applies to every container of that account with an auto-update policy. |
+| `freqtrade_registry_username` | str | `nayrosk` | no | Login on the registry of `freqtrade_image`. |
+| `freqtrade_registry_password` | str | secret | no | Password on the registry of `freqtrade_image`. Empty skips the login, for a public or local image. For GHCR, a classic GitHub token with the `read:packages` scope only. The role default aliases the vault variable `vault_freqtrade_registry_password`, empty when it is absent. |
 | `freqtrade_dry_run` | bool | `true` | no | Simulated trading on live prices. Set to false only to trade real funds. The trade database differs between the two modes (`tradesv3.dryrun.sqlite` and `tradesv3.sqlite`). |
 | `freqtrade_dry_run_wallet` | float | `1000` | no | Starting balance of the simulated wallet, in the stake currency of the strategy configuration. |
 | `freqtrade_hyperliquid_wallet_address` | str | secret | yes | Address of the Hyperliquid main account. The role default aliases the vault variable `vault_freqtrade_hyperliquid_wallet_address`. |

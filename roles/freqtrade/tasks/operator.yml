@@ -13,27 +13,20 @@
       loop:
         - "{{ freqtrade_directory }}"
         - "{{ freqtrade_user_data_directory }}"
+        - "{{ freqtrade_user_home }}/.config/systemd/user/podman-auto-update.timer.d"
 
-    - name: Install the deploy key of the strategy repository
+    - name: Write the registry login of the bot image
       ansible.builtin.copy:
-        content: "{{ freqtrade_alif_deploy_key | trim }}\n"
-        dest: "{{ freqtrade_deploy_key_path }}"
+        content: >-
+          {{ {'auths': {freqtrade_image.split('/')[0]:
+          {'auth': (freqtrade_registry_username ~ ':' ~ freqtrade_registry_password) | b64encode}}}
+          | to_nice_json }}
+        dest: "{{ freqtrade_registry_auth_file }}"
         owner: "{{ freqtrade_user }}"
         group: "{{ freqtrade_user }}"
         mode: "0600"
-      when: freqtrade_alif_deploy_key | length > 0
+      when: freqtrade_registry_password | length > 0
       no_log: true
-
-    # force discards local edits: the host runs the pinned commit and nothing else.
-    - name: Check out the strategy repository at the pinned commit
-      ansible.builtin.git:
-        repo: "{{ freqtrade_alif_repo }}"
-        dest: "{{ freqtrade_repo_directory }}"
-        version: "{{ freqtrade_alif_version }}"
-        key_file: "{{ freqtrade_deploy_key_path if freqtrade_alif_deploy_key | length > 0 else omit }}"
-        accept_newhostkey: true
-        force: true
-      notify: Restart freqtrade
 
     - name: Write the configuration that holds the secrets
       ansible.builtin.template:
@@ -45,16 +38,20 @@
       notify: Restart freqtrade
       no_log: true
 
-    - name: Check the pinned Freqtrade image is present
+    # Later versions arrive through podman auto-update, not through this role.
+    - name: Check the bot image is present
       ansible.builtin.command:
         argv: [podman, image, exists, "{{ freqtrade_image }}"]
       register: freqtrade_image_present
       changed_when: false
       failed_when: freqtrade_image_present.rc not in [0, 1]
 
-    - name: Pull the pinned Freqtrade image
+    - name: Pull the bot image
       ansible.builtin.command:
-        argv: [podman, pull, "{{ freqtrade_image }}"]
+        argv: >-
+          {{ ['podman', 'pull']
+          + (['--authfile', freqtrade_registry_auth_file] if freqtrade_registry_password | length > 0 else [])
+          + [freqtrade_image] }}
       changed_when: true
       when: freqtrade_image_present.rc == 1
 
@@ -66,6 +63,29 @@
         group: "{{ freqtrade_user }}"
         mode: "0644"
       notify: Restart freqtrade
+
+    # The drop-in replaces the daily calendar of the podman timer for every auto-update container of the account.
+    - name: Set how often podman auto-update checks the bot image
+      ansible.builtin.copy:
+        content: |
+          # Managed by Ansible (role freqtrade).
+          [Timer]
+          OnCalendar=
+          OnCalendar={{ freqtrade_auto_update_calendar }}
+          RandomizedDelaySec=60
+        dest: "{{ freqtrade_user_home }}/.config/systemd/user/podman-auto-update.timer.d/10-freqtrade.conf"
+        owner: "{{ freqtrade_user }}"
+        group: "{{ freqtrade_user }}"
+        mode: "0644"
+      register: freqtrade_auto_update_timer
+
+    - name: Enable the podman auto-update timer
+      ansible.builtin.systemd_service:
+        name: podman-auto-update.timer
+        scope: user
+        enabled: true
+        state: "{{ 'restarted' if freqtrade_auto_update_timer is changed else 'started' }}"
+        daemon_reload: "{{ freqtrade_auto_update_timer is changed }}"
 
     - name: Apply pending restarts
       ansible.builtin.meta: flush_handlers

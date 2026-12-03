@@ -1,13 +1,12 @@
 ---
-# The e2e host cannot read the private strategy repository: publish the fixture as a local git repository owned
-# by the operator, for freqtrade_alif_repo in the e2e inventory. The fixture configuration points the exchange at
-# an offline stand-in for the Hyperliquid info API, so the stage needs no market data.
-- name: Publish the e2e strategy repository and the exchange stand-in
+# The e2e host cannot pull the private bot image: build the fixture image in the operator storage, for
+# freqtrade_image in the e2e inventory. The fixture configuration points the exchange at an offline stand-in for the
+# Hyperliquid info API, so the stage needs no market data.
+- name: Build the e2e bot image and start the exchange stand-in
   hosts: freqtrade
   gather_facts: false
   vars:
     prepare_source: /var/tmp/alif-e2e-src
-    prepare_repo: /var/tmp/alif-e2e.git
     prepare_mock: /var/tmp/hyperliquid_mock.py
     prepare_operator_environment:
       XDG_RUNTIME_DIR: /run/user/10000
@@ -25,18 +24,12 @@
         mode: "u=rwX,go="
       become: true
 
-    - name: Commit the fixture into a bare repository
-      ansible.builtin.shell:
-        cmd: |
-          set -eu
-          rm -rf "{{ prepare_repo }}"
-          cd "{{ prepare_source }}"
-          [ -d .git ] || git init -q -b main
-          git add -A
-          git -c user.name=e2e -c user.email=e2e@example.invalid commit -q --allow-empty -m fixture
-          git clone -q --bare "{{ prepare_source }}" "{{ prepare_repo }}"
+    - name: Build the fixture image as the operator
+      ansible.builtin.command:
+        argv: [podman, build, --tag, localhost/alif-e2e:latest, "{{ prepare_source }}"]
       become: true
       become_user: operator
+      environment: "{{ prepare_operator_environment }}"
       changed_when: true
 
     - name: Copy the Hyperliquid stand-in
