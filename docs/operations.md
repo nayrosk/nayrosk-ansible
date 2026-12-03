@@ -68,7 +68,8 @@ defined. The example is in
 make vault-edit VAULT_FILE=inventories/prod/group_vars/all/vault.yml
 ```
 
-The target creates the file when it is missing and edits it otherwise.
+The target creates the file when it is missing and edits it otherwise, in `$EDITOR` (`vi` when unset). The
+controller image ships `vim` only, so set `EDITOR` to `vi` or `vim`.
 
 Produce the Caddy password hash with the pinned Caddy image:
 
