@@ -58,5 +58,5 @@
     podman_monitoring_user_home: "{{ opencode_route_caddy_user_home }}"
     podman_monitoring_route_content: |
       handle_path {{ opencode_route_path }}/* {
-      	reverse_proxy host.containers.internal:{{ opencode_route_port }}
+      	reverse_proxy host.containers.internal:{{ opencode_route_port | int }}
       }
