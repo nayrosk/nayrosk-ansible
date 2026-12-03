@@ -510,7 +510,8 @@ link points at the root of the host and drops the prefix.
   failed attempts on the route too.
 - The opencode web interface does not work under the prefix: it loads its assets from the root. Use it through
   an SSH tunnel to the loopback port.
-- Change the port: set `opencode_route_port` and run the playbook.
+- Change the port: restart the opencode server with the new `--port`, then set `opencode_route_port` to the same
+  value and run the playbook. The route role does not manage the server.
 
 ## Decisions and known limits
 

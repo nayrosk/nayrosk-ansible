@@ -18,7 +18,7 @@
 
 - name: Check the paths that skip the Caddy basic auth
   ansible.builtin.assert:
-    that: item is match('^/[^\\s]*$')
+    that: item is match('^/[^\\s]*\\Z')
     fail_msg: >-
       Each entry of podman_monitoring_caddy_basic_auth_excluded_paths starts with / and holds no whitespace: {{ item }}
     quiet: true
