@@ -1,0 +1,130 @@
+---
+argument_specs:
+  main:
+    short_description: Run the Alif Freqtrade bot as a rootless Podman quadlet, with FreqUI behind Caddy.
+    description:
+      - Checks out the strategy repository at a pinned commit, renders the secrets into a configuration file and
+        runs the pinned Freqtrade image as a quadlet of the operator account.
+      - Serves FreqUI and the REST API through a Caddy site of its own on C(freqtrade_ui_port), opens that port in
+        UFW and bans repeated failed logins with the fail2ban jail C(freqtrade-auth).
+      - Needs C(playbooks/install_base.yml) first, with C(freqtrade_ui_port) in
+        C(podman_monitoring_caddy_extra_ports).
+    options:
+      freqtrade_version:
+        type: str
+        description: Freqtrade release, documentation only. The image is pulled by C(freqtrade_image_digest).
+      freqtrade_image_digest:
+        type: str
+        description: Digest of C(docker.io/freqtradeorg/freqtrade:<freqtrade_version>) the quadlet runs.
+      freqtrade_alif_repo:
+        type: str
+        default: git@github.com:nayrosk/alif.git
+        description: Git repository holding C(user_data/strategies/) and C(user_data/config.json).
+      freqtrade_alif_version:
+        type: str
+        required: true
+        description:
+          - Commit of C(freqtrade_alif_repo) deployed on the host. Use a full SHA.
+          - A change restarts the bot.
+      freqtrade_alif_deploy_key:
+        type: str
+        no_log: true
+        required: true
+        description:
+          - Read-only deploy key of C(freqtrade_alif_repo), OpenSSH private key. Empty for a repository that needs
+            no key.
+          - The role default aliases the vault variable C(vault_freqtrade_alif_deploy_key).
+      freqtrade_dry_run:
+        type: bool
+        default: true
+        description:
+          - Simulated trading on live prices. Set to false only to trade real funds.
+          - The trade database differs between the two modes (C(tradesv3.dryrun.sqlite) and C(tradesv3.sqlite)).
+      freqtrade_dry_run_wallet:
+        type: float
+        default: 1000
+        description: Starting balance of the simulated wallet, in the stake currency of the strategy configuration.
+      freqtrade_hyperliquid_wallet_address:
+        type: str
+        no_log: true
+        required: true
+        description:
+          - Address of the Hyperliquid main account.
+          - The role default aliases the vault variable C(vault_freqtrade_hyperliquid_wallet_address).
+      freqtrade_hyperliquid_private_key:
+        type: str
+        no_log: true
+        required: true
+        description:
+          - Private key of a Hyperliquid API wallet authorized on the main account. It can trade, not withdraw.
+          - The role default aliases the vault variable C(vault_freqtrade_hyperliquid_private_key).
+      freqtrade_telegram_enabled:
+        type: bool
+        default: true
+        description: Telegram notifications and commands. When false, the Telegram variables are not read.
+      freqtrade_telegram_token:
+        type: str
+        no_log: true
+        description:
+          - Token of the Telegram bot. Required when C(freqtrade_telegram_enabled) is true.
+          - The role default aliases the vault variable C(vault_freqtrade_telegram_token), empty when it is absent.
+      freqtrade_telegram_chat_id:
+        type: str
+        no_log: true
+        description:
+          - Chat that receives the notifications and may send commands. Required when C(freqtrade_telegram_enabled)
+            is true.
+          - The role default aliases the vault variable C(vault_freqtrade_telegram_chat_id), empty when it is absent.
+      freqtrade_api_username:
+        type: str
+        default: alif
+        description: Login of the REST API and FreqUI.
+      freqtrade_api_password:
+        type: str
+        no_log: true
+        required: true
+        description:
+          - Password of the REST API and FreqUI, 16 characters or more.
+          - The role default aliases the vault variable C(vault_freqtrade_api_password).
+      freqtrade_api_jwt_secret_key:
+        type: str
+        no_log: true
+        required: true
+        description:
+          - Signing key of the API tokens, 32 characters or more.
+          - The role default aliases the vault variable C(vault_freqtrade_api_jwt_secret_key).
+      freqtrade_api_ws_token:
+        type: str
+        no_log: true
+        required: true
+        description:
+          - Token of the message websocket, 32 characters or more.
+          - The role default aliases the vault variable C(vault_freqtrade_api_ws_token).
+      freqtrade_api_port:
+        type: int
+        default: 8080
+        description: Loopback port the REST API and FreqUI are published on. The container listens on 8080.
+      freqtrade_ui_port:
+        type: int
+        default: 8443
+        description:
+          - Port of the Caddy site serving FreqUI over HTTPS with the local_ca certificate.
+          - Must be listed in C(podman_monitoring_caddy_extra_ports).
+      freqtrade_user:
+        type: str
+        default: "{{ operator_user_name | default('operator') }}"
+        description: Rootless account running the bot. Falls back to C(operator) without the operator_user role.
+      freqtrade_user_uid:
+        type: int
+        default: "{{ operator_user_uid | default(10000) }}"
+        description: Numeric id of C(freqtrade_user). Falls back to 10000 without the operator_user role.
+      freqtrade_user_home:
+        type: str
+        default: "{{ operator_user_home | default('/home/' ~ freqtrade_user) }}"
+        description: Home directory of C(freqtrade_user).
+      freqtrade_caddy_user_home:
+        type: str
+        default: "{{ operator_user_home | default('/home/' ~ (operator_user_name | default('operator'))) }}"
+        description:
+          - Home directory of the operator account that runs Caddy. When the inventory overrides
+            C(podman_monitoring_user_home), set this variable to the same value.

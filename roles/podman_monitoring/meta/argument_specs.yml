@@ -37,6 +37,21 @@ argument_specs:
         elements: str
         default: []
         description: Site addresses served by Caddy in addition to the hostname, the local IP and the public IP.
+      podman_monitoring_caddy_basic_auth_excluded_paths:
+        type: list
+        elements: str
+        default: []
+        description:
+          - Caddy path matchers of the main site served without basic auth, for example C(/obsidian-api/*).
+          - For services that authenticate their clients themselves.
+      podman_monitoring_caddy_extra_ports:
+        type: list
+        elements: int
+        default: []
+        description:
+          - Extra TCP ports published by the Caddy container, for sites added through the route entry point with
+            C(podman_monitoring_route_type=site).
+          - The firewall must allow them.
       podman_monitoring_host_loopback_ip:
         type: str
         default: 169.254.1.3
@@ -83,5 +98,15 @@ argument_specs:
         type: str
         required: true
         description:
-          - Caddyfile directives imported into the site block, for example a C(handle) block.
-          - They run after the basic auth of the site and before the final 404.
+          - With C(podman_monitoring_route_type=route), Caddyfile directives imported into the site block, for
+            example a C(handle) block. They run after the basic auth of the site and before the final 404.
+          - With C(podman_monitoring_route_type=site), one or more complete site blocks imported at the top level of
+            the Caddyfile. They get no basic auth from this role.
+      podman_monitoring_route_type:
+        type: str
+        default: route
+        choices: [route, site]
+        description:
+          - C(route) installs the snippet in C(~/.caddy/routes.d), imported into the main site block.
+          - C(site) installs it in C(~/.caddy/sites.d), imported at the top level, for a site with its own address
+            or port. Publish that port with C(podman_monitoring_caddy_extra_ports).

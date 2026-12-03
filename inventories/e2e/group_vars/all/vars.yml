@@ -20,6 +20,22 @@ podman_monitoring_caddy_basic_auth_user: e2e
 # Local REST API key of the obsidian role. Throwaway, in clear on purpose: never reuse it for a real host.
 obsidian_api_key: e2e-obsidian-api-key-0123456789abcdef
 
+# Caddy publishes the FreqUI port of the freqtrade role (forwarded to 127.0.0.1:9443 of the host).
+podman_monitoring_caddy_extra_ports: [8443]
+
+# freqtrade role: the fixture repository published by tests/e2e/prepare_freqtrade.yml, dry run, no Telegram.
+# Throwaway values in clear on purpose: never reuse them for a real host. The wallet is the zero address and the
+# key a dummy: dry run never signs an order.
+freqtrade_alif_repo: /var/tmp/alif-e2e.git
+freqtrade_alif_version: main
+freqtrade_alif_deploy_key: ""
+freqtrade_hyperliquid_wallet_address: "0x0000000000000000000000000000000000000000"
+freqtrade_hyperliquid_private_key: "0x0000000000000000000000000000000000000000000000000000000000000001"
+freqtrade_telegram_enabled: false
+freqtrade_api_password: e2e-freqtrade-password
+freqtrade_api_jwt_secret_key: e2e-freqtrade-jwt-secret-0123456789abcdef
+freqtrade_api_ws_token: e2e-freqtrade-ws-token-0123456789abcdef
+
 # The libvirt stage bridges the VM NIC: the QEMU user network hands the same lease to the bridge, which keeps
 # the NIC MAC, so the SSH port forward keeps working. This runs the bridge apply and its checks in CI.
 libvirt_bridge_enabled: true

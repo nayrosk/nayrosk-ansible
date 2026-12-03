@@ -1,0 +1,35 @@
+---
+# The e2e host cannot read the private strategy repository: publish the fixture as a local git repository owned
+# by the operator, for freqtrade_alif_repo in the e2e inventory.
+- name: Publish the e2e strategy repository
+  hosts: freqtrade
+  gather_facts: false
+  vars:
+    prepare_source: /var/tmp/alif-e2e-src
+    prepare_repo: /var/tmp/alif-e2e.git
+  roles:
+    - role: bootstrap_connection
+      tags: [always, bootstrap_connection]
+  tasks:
+    - name: Copy the fixture
+      ansible.builtin.copy:
+        src: fixtures/alif/
+        dest: "{{ prepare_source }}/"
+        owner: operator
+        group: operator
+        mode: "u=rwX,go="
+      become: true
+
+    - name: Commit the fixture into a bare repository
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          rm -rf "{{ prepare_repo }}"
+          cd "{{ prepare_source }}"
+          [ -d .git ] || git init -q -b main
+          git add -A
+          git -c user.name=e2e -c user.email=e2e@example.invalid commit -q --allow-empty -m fixture
+          git clone -q --bare "{{ prepare_source }}" "{{ prepare_repo }}"
+      become: true
+      become_user: operator
+      changed_when: true

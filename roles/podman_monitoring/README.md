@@ -21,7 +21,8 @@ account. Caddy serves the node_exporter metrics over HTTPS with basic auth.
   - the site answers on the hostname, the local IP, the public IP and
     `podman_monitoring_caddy_extra_site_addresses` (IPv6 addresses are bracketed), with the local_ca
     server certificate (no ACME: Caddy logs "skipping automatic certificate management" for each name);
-  - basic auth on every route, `/node_exporter` proxied to node_exporter `/metrics`, every other path 404;
+  - basic auth on every route except the paths in `podman_monitoring_caddy_basic_auth_excluded_paths`,
+    `/node_exporter` proxied to node_exporter `/metrics`, every other path 404;
   - HSTS, `X-Content-Type-Options nosniff`, `Referrer-Policy no-referrer`;
   - JSON access log in `~/.caddy/logs/access.log` (read by the fail2ban `caddy-auth` jail);
   - health endpoint `http://127.0.0.1:8081/healthz`, bound to the container loopback, not published.
@@ -32,6 +33,11 @@ account. Caddy serves the node_exporter metrics over HTTPS with basic auth.
   (Caddyfile directives). The entry point validates the Caddyfile with the candidate snippet, installs
   `routes.d/<name>.caddy` (0640, operator-owned) and restarts Caddy only when the file changed. A snippet
   that fails validation is not installed, and the task failure shows Caddy's error for the snippet alone. The main entry point must have run first.
+- Site extension point: the Caddyfile also imports `/etc/caddy/sites.d/*.caddy` at the top level. With
+  `podman_monitoring_route_type: site`, the route entry point installs a complete site block in
+  `~/.caddy/sites.d/<name>.caddy`, with the same validation. A site gets no basic auth from this role and
+  usually listens on its own port: publish it with `podman_monitoring_caddy_extra_ports` and open it in the
+  firewall.
 - The rendered Caddyfile is validated with `caddy validate` in the pinned Caddy image (no network) before it
   replaces the installed file: a broken template fails the task and the running configuration stays.
 - Both containers have a healthcheck every 30s with `HealthOnFailure=kill` and `Restart=always`.
@@ -121,6 +127,8 @@ it is harmless.
 | `podman_monitoring_caddy_basic_auth_user` | str | `operator` | no | Basic auth user protecting every Caddy route. |
 | `podman_monitoring_caddy_basic_auth_hash` | str | secret | no | Bcrypt hash of the basic auth password, as printed by `caddy hash-password`. Defaults to the vault variable `vault_caddy_basic_auth_hash`, which must then be set. |
 | `podman_monitoring_caddy_extra_site_addresses` | list of str | `[]` | no | Site addresses served by Caddy in addition to the hostname, the local IP and the public IP. |
+| `podman_monitoring_caddy_basic_auth_excluded_paths` | list of str | `[]` | no | Caddy path matchers of the main site served without basic auth, for example `/obsidian-api/*`. For services that authenticate their clients themselves. |
+| `podman_monitoring_caddy_extra_ports` | list of int | `[]` | no | Extra TCP ports published by the Caddy container, for sites added through the route entry point with `podman_monitoring_route_type=site`. The firewall must allow them. |
 | `podman_monitoring_host_loopback_ip` | str | `169.254.1.3` | no | Link-local address that the pasta instance of the Caddy container maps to the host loopback. `host.containers.internal` resolves to it inside Caddy. It must differ from podman's own `169.254.1.2`. |
 | `podman_monitoring_user` | str | `{{ operator_user_name \| default('operator') }}` | no | Rootless account running Caddy. Defaults to the operator_user role account. Falls back to `operator` when the operator_user role did not run in the play. |
 | `podman_monitoring_user_uid` | int | `{{ operator_user_uid \| default(10000) }}` | no | Numeric id of `podman_monitoring_user`. Falls back to 10000 without the operator_user role. |

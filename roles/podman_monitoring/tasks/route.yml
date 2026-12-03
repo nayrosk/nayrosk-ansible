@@ -8,6 +8,17 @@
     fail_msg: podman_monitoring_route_name must match ^[a-z0-9_]+$.
     quiet: true
 
+- name: Check the route type
+  ansible.builtin.assert:
+    that: podman_monitoring_route_type | default('route') in ['route', 'site']
+    fail_msg: podman_monitoring_route_type must be route or site.
+    quiet: true
+
+# A route is imported into the main site block, a site at the top level of the Caddyfile (see vars/main.yml).
+- name: Record the route type
+  ansible.builtin.set_fact:
+    podman_monitoring_route_kind: "{{ podman_monitoring_route_type | default('route') }}"
+
 # See tasks/main.yml: include vars are the only scoped way to outrank the ansible_become host fact.
 - name: Install the Caddy route as the operator
   ansible.builtin.include_tasks: route_operator.yml

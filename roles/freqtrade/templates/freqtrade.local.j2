@@ -1,0 +1,6 @@
+# Managed by Ansible (role freqtrade). Ban settings come from the [DEFAULT] section of 10-install-base.local.
+[freqtrade-auth]
+enabled = true
+port = {{ freqtrade_ui_port }}
+backend = auto
+logpath = {{ freqtrade_caddy_log }}

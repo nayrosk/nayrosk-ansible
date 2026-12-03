@@ -14,9 +14,13 @@ AddHost=host.containers.internal:{{ podman_monitoring_host_loopback_ip }}
 PublishPort=80:80
 PublishPort=443:443
 PublishPort=443:443/udp
+{% for port in podman_monitoring_caddy_extra_ports %}
+PublishPort={{ port }}:{{ port }}
+{% endfor %}
 Volume=%h/.caddy/config/Caddyfile:/etc/caddy/Caddyfile:ro,Z
 Volume=%h/.caddy/certs:/certs:ro,Z
 Volume=%h/.caddy/routes.d:/etc/caddy/routes.d:ro,Z
+Volume=%h/.caddy/sites.d:/etc/caddy/sites.d:ro,Z
 Volume=%h/.caddy/data:/data:Z
 Volume=%h/.caddy/logs:/logs:Z
 RunInit=true

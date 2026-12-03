@@ -1,0 +1,12 @@
+---
+# See tasks/main.yml: include vars are the only scoped way to outrank the ansible_become host fact.
+- name: Restart freqtrade
+  ansible.builtin.include_tasks: user_unit_restart.yml
+  vars:
+    ansible_become: true
+    ansible_become_user: "{{ freqtrade_user }}"
+
+- name: Reload fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    state: reloaded

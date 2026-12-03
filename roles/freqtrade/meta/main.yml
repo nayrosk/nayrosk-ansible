@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: nayrosk
+  description: Run the Alif Freqtrade bot in a rootless Podman quadlet, with FreqUI behind Caddy.
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - resolute
+  galaxy_tags: []
+dependencies: []

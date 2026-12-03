@@ -1,0 +1,11 @@
+---
+# Installs the Alif Freqtrade bot on the hosts of the freqtrade group. Run playbooks/install_base.yml on them first,
+# with freqtrade_ui_port in podman_monitoring_caddy_extra_ports.
+- name: Install the Alif Freqtrade bot
+  hosts: freqtrade
+  gather_facts: false
+  roles:
+    - role: bootstrap_connection
+      tags: [always, bootstrap_connection]
+    - role: freqtrade
+      tags: [freqtrade]

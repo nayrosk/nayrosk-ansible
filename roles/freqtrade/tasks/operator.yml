@@ -1,0 +1,88 @@
+---
+# Included from main.yml with ansible_become and ansible_become_user set to the operator.
+- name: Point podman at the operator runtime directory
+  environment: "{{ freqtrade_user_environment }}"
+  block:
+    - name: Create the bot directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ freqtrade_user }}"
+        group: "{{ freqtrade_user }}"
+        mode: "0700"
+      loop:
+        - "{{ freqtrade_directory }}"
+        - "{{ freqtrade_user_data_directory }}"
+
+    - name: Install the deploy key of the strategy repository
+      ansible.builtin.copy:
+        content: "{{ freqtrade_alif_deploy_key | trim }}\n"
+        dest: "{{ freqtrade_deploy_key_path }}"
+        owner: "{{ freqtrade_user }}"
+        group: "{{ freqtrade_user }}"
+        mode: "0600"
+      when: freqtrade_alif_deploy_key | length > 0
+      no_log: true
+
+    # force discards local edits: the host runs the pinned commit and nothing else.
+    - name: Check out the strategy repository at the pinned commit
+      ansible.builtin.git:
+        repo: "{{ freqtrade_alif_repo }}"
+        dest: "{{ freqtrade_repo_directory }}"
+        version: "{{ freqtrade_alif_version }}"
+        key_file: "{{ freqtrade_deploy_key_path if freqtrade_alif_deploy_key | length > 0 else omit }}"
+        accept_newhostkey: true
+        force: true
+      notify: Restart freqtrade
+
+    - name: Write the configuration that holds the secrets
+      ansible.builtin.template:
+        src: config.secrets.json.j2
+        dest: "{{ freqtrade_user_data_directory }}/config.secrets.json"
+        owner: "{{ freqtrade_user }}"
+        group: "{{ freqtrade_user }}"
+        mode: "0600"
+      notify: Restart freqtrade
+      no_log: true
+
+    - name: Check the pinned Freqtrade image is present
+      ansible.builtin.command:
+        argv: [podman, image, exists, "{{ freqtrade_image }}"]
+      register: freqtrade_image_present
+      changed_when: false
+      failed_when: freqtrade_image_present.rc not in [0, 1]
+
+    - name: Pull the pinned Freqtrade image
+      ansible.builtin.command:
+        argv: [podman, pull, "{{ freqtrade_image }}"]
+      changed_when: true
+      when: freqtrade_image_present.rc == 1
+
+    - name: Install the Freqtrade quadlet
+      ansible.builtin.template:
+        src: freqtrade.container.j2
+        dest: "{{ freqtrade_user_home }}/.config/containers/systemd/freqtrade.container"
+        owner: "{{ freqtrade_user }}"
+        group: "{{ freqtrade_user }}"
+        mode: "0644"
+      notify: Restart freqtrade
+
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    - name: Start Freqtrade
+      ansible.builtin.systemd_service:
+        name: freqtrade.service
+        scope: user
+        state: started
+        daemon_reload: true
+
+    # The bot loads the exchange markets and the startup candles before it answers.
+    - name: Wait for the Freqtrade API
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ freqtrade_api_port }}/api/v1/ping"
+        status_code: 200
+      register: freqtrade_api_ready
+      retries: 60
+      delay: 5
+      until: freqtrade_api_ready.status == 200

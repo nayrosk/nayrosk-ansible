@@ -508,3 +508,48 @@ SSH tunnel.
   denied` because of the `pasta` AppArmor profile of Ubuntu 26.04. It is harmless.
 - One CA per host. There is no shared CA across hosts.
 - Not covered: a Prometheus server, Grafana and alerting.
+
+## Freqtrade
+
+`playbooks/install_freqtrade.yml` targets the `freqtrade` group and runs the Alif trading bot (repository
+`nayrosk/alif`) in dry run by default.
+
+1. In the inventory, let Caddy publish the FreqUI port, then run `install_base.yml` (at least the
+   `podman_monitoring` tag):
+
+   ```yaml
+   podman_monitoring_caddy_extra_ports: [8443]
+   ```
+
+2. Add a read-only deploy key on `nayrosk/alif` (`ssh-keygen -t ed25519 -N '' -f alif_deploy`, then
+   `gh repo deploy-key add alif_deploy.pub -R nayrosk/alif`), create a Hyperliquid API wallet on the trading
+   account, a Telegram bot (BotFather) and its chat id, and add the secrets to the vault:
+
+   ```yaml
+   vault_freqtrade_alif_deploy_key: |
+     -----BEGIN OPENSSH PRIVATE KEY-----
+     ...
+   vault_freqtrade_hyperliquid_wallet_address: "0x..."
+   vault_freqtrade_hyperliquid_private_key: "0x..."
+   vault_freqtrade_telegram_token: "<token>"
+   vault_freqtrade_telegram_chat_id: "<chat id>"
+   vault_freqtrade_api_password: "<openssl rand -hex 16>"
+   vault_freqtrade_api_jwt_secret_key: "<openssl rand -hex 32>"
+   vault_freqtrade_api_ws_token: "<openssl rand -hex 32>"
+   ```
+
+3. Add the host to the `freqtrade` group and run:
+
+   ```bash
+   make run PLAYBOOK=playbooks/install_freqtrade.yml INVENTORY=inventories/prod LIMIT=server1
+   ```
+
+Open `https://<host>:8443/`, add the bot with the URL `https://<host>:8443` and the `freqtrade_api_username`
+login. Failed logins ban the address like failed basic auth does (`fail2ban_maxretry` in `fail2ban_findtime`, jail
+`freqtrade-auth`).
+
+- Deploy a new strategy: merge it in `nayrosk/alif`, set `freqtrade_alif_version` to the new commit and run the
+  playbook. It checks out that commit and restarts the bot. Open trades resume from the trade database.
+- Go live: set `freqtrade_dry_run: false` for the host. Live and dry run keep separate trade databases.
+- Upgrade Freqtrade: Renovate proposes `freqtrade_version` with its digest. Backtest the strategies on the new
+  version in `nayrosk/alif` before merging.

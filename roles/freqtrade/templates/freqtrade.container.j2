@@ -1,0 +1,33 @@
+# Managed by Ansible (role freqtrade).
+[Unit]
+Description=Freqtrade trading bot (Alif)
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image={{ freqtrade_image }}
+# The image runs as ftuser (1000:1000). keep-id maps it to the account that owns the unit, so the bot writes
+# user_data as that account on the host.
+UserNS=keep-id:uid=1000,gid=1000
+# Loopback only: Caddy serves FreqUI and the API on port {{ freqtrade_ui_port }}.
+PublishPort=127.0.0.1:{{ freqtrade_api_port }}:8080
+Volume={{ freqtrade_repo_directory }}:/alif:ro
+Volume={{ freqtrade_user_data_directory }}:/freqtrade/user_data
+Exec=trade --config /alif/user_data/config.json --config /freqtrade/user_data/config.secrets.json --strategy-path /alif/user_data/strategies
+NoNewPrivileges=true
+HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:8080/api/v1/ping
+HealthStartPeriod=120s
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthOnFailure=kill
+
+[Service]
+Restart=always
+# The first start with keep-id copies the image layers with the mapped owner, which outlasts the default 90s.
+TimeoutStartSec=900
+# Open orders, including the stop loss on the exchange, stay in place when the bot stops.
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target
