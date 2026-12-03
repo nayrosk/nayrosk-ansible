@@ -42,8 +42,10 @@ argument_specs:
         elements: str
         default: []
         description:
-          - Caddy path matchers of the main site served without basic auth, for example C(/obsidian-api/*).
-          - For services that authenticate their clients themselves.
+          - Caddy path matchers of the main site served without basic auth, for example C(/obsidian-api/*). Each
+            one starts with C(/) and holds no whitespace.
+          - For services that authenticate their clients themselves. Caddy still logs the 401 answers of the
+            backend, so the fail2ban C(caddy-auth) jail still counts them.
       podman_monitoring_caddy_extra_ports:
         type: list
         elements: int
