@@ -12,6 +12,12 @@ podman_monitoring_caddy_basic_auth_user: operator
 podman_monitoring_caddy_basic_auth_hash: "{{ vault_caddy_basic_auth_hash }}"
 # Site addresses served by Caddy in addition to the hostname, the local IP and the public IP.
 podman_monitoring_caddy_extra_site_addresses: []
+# Paths of the main site served without basic auth (Caddy path matchers), for services with their own
+# authentication, for example /obsidian-api/*.
+podman_monitoring_caddy_basic_auth_excluded_paths: []
+# Extra TCP ports published by the Caddy container, for sites added with the route entry point and
+# podman_monitoring_route_type: site. The firewall must allow them.
+podman_monitoring_caddy_extra_ports: []
 # Rootless account running Caddy. Aliases the operator_user role variables; falls back to the operator_user
 # defaults when that role did not run in the play (as bootstrap_connection does).
 podman_monitoring_user: "{{ operator_user_name | default('operator') }}"

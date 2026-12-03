@@ -1,0 +1,15 @@
+---
+# Directory of the bot on the host, owned by freqtrade_user.
+freqtrade_directory: "{{ freqtrade_user_home }}/.freqtrade"
+# Checkout of freqtrade_alif_repo, mounted read-only at /alif in the container.
+freqtrade_repo_directory: "{{ freqtrade_directory }}/alif"
+# Writable user_data of the bot: trade database, logs, market data, rendered secrets.
+freqtrade_user_data_directory: "{{ freqtrade_directory }}/user_data"
+freqtrade_deploy_key_path: "{{ freqtrade_directory }}/deploy_key"
+freqtrade_image: "docker.io/freqtradeorg/freqtrade@{{ freqtrade_image_digest }}"
+# Caddy access log of the FreqUI site, read by the freqtrade-auth fail2ban jail.
+freqtrade_caddy_log: "{{ freqtrade_caddy_user_home }}/.caddy/logs/freqtrade-access.log"
+# Environment for podman and systemctl --user run as freqtrade_user.
+freqtrade_user_environment:
+  XDG_RUNTIME_DIR: "/run/user/{{ freqtrade_user_uid }}"
+  DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ freqtrade_user_uid }}/bus"

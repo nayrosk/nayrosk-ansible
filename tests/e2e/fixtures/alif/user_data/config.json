@@ -1,0 +1,44 @@
+{
+  "bot_name": "alif-e2e",
+  "strategy": "E2EStrategy",
+  "trading_mode": "futures",
+  "margin_mode": "isolated",
+  "max_open_trades": 1,
+  "stake_currency": "USDC",
+  "stake_amount": "unlimited",
+  "entry_pricing": {
+    "price_side": "other",
+    "use_order_book": true,
+    "order_book_top": 1
+  },
+  "exit_pricing": {
+    "price_side": "other",
+    "use_order_book": true,
+    "order_book_top": 1
+  },
+  "exchange": {
+    "name": "hyperliquid",
+    "enable_ws": false,
+    "ccxt_config": {
+      "urls": {
+        "api": {
+          "public": "http://host.containers.internal:18090",
+          "private": "http://host.containers.internal:18090"
+        }
+      }
+    },
+    "pair_whitelist": [
+      "HYPE/USDC:USDC"
+    ],
+    "pair_blacklist": []
+  },
+  "pairlists": [
+    {
+      "method": "StaticPairList"
+    }
+  ],
+  "initial_state": "running",
+  "internals": {
+    "process_throttle_secs": 5
+  }
+}

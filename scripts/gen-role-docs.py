@@ -86,8 +86,8 @@ def render_default(value):
 
 
 def is_pinned_version(name):
-    """Versions are pinned in defaults/main.yml only: Renovate bumps that file and nothing else."""
-    return name.endswith("_version")
+    """Versions and image digests are pinned in defaults/main.yml only: Renovate bumps that file and nothing else."""
+    return name.endswith(("_version", "_digest"))
 
 
 def options_rows(options, defaults, prefix=""):

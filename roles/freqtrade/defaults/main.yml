@@ -1,0 +1,46 @@
+---
+# Freqtrade release (docker.io/freqtradeorg/freqtrade:<version>) and the digest it is pinned to. Keep the two
+# lines together: Renovate updates them as one dependency.
+freqtrade_version: "2026.11"
+freqtrade_image_digest: "sha256:4792be91fdcd98dc68072ea11fd34f5ae6ba56d002db7a6eef81f6379d8a846f"
+# Git repository holding the strategies and the base configuration (user_data/config.json).
+freqtrade_alif_repo: git@github.com:nayrosk/alif.git
+# Commit of freqtrade_alif_repo deployed on the host. A full SHA, so a push to the repository changes nothing
+# until this variable changes.
+freqtrade_alif_version: 33e1e8e91ec12f1439b877081cdeb0a5dda755f2
+# Read-only deploy key of freqtrade_alif_repo (OpenSSH private key). Empty for a repository that needs no key.
+# Aliases the vault variable.
+freqtrade_alif_deploy_key: "{{ vault_freqtrade_alif_deploy_key }}"
+# Simulated trading on live prices. Set to false only to trade real funds.
+freqtrade_dry_run: true
+# Starting balance of the simulated wallet, in the stake currency.
+freqtrade_dry_run_wallet: 1000
+# Hyperliquid API wallet: the address of the main account and the private key of an API wallet authorized on it
+# (it can trade, not withdraw). Alias the vault variables.
+freqtrade_hyperliquid_wallet_address: "{{ vault_freqtrade_hyperliquid_wallet_address }}"
+freqtrade_hyperliquid_private_key: "{{ vault_freqtrade_hyperliquid_private_key }}"
+# Telegram notifications and commands. The token and the chat id alias the vault variables, which may be absent
+# when Telegram is off.
+freqtrade_telegram_enabled: true
+freqtrade_telegram_token: "{{ vault_freqtrade_telegram_token | default('') }}"
+freqtrade_telegram_chat_id: "{{ vault_freqtrade_telegram_chat_id | default('') }}"
+# REST API and FreqUI login.
+freqtrade_api_username: alif
+freqtrade_api_password: "{{ vault_freqtrade_api_password }}"
+# Signing key of the API tokens and token of the message websocket. At least 32 characters each.
+freqtrade_api_jwt_secret_key: "{{ vault_freqtrade_api_jwt_secret_key }}"
+freqtrade_api_ws_token: "{{ vault_freqtrade_api_ws_token }}"
+# Loopback port the REST API and FreqUI are published on (the container always listens on 8080).
+freqtrade_api_port: 8080
+# Port of the Caddy site serving FreqUI. Must be listed in podman_monitoring_caddy_extra_ports.
+freqtrade_ui_port: 8443
+# Rootless account running the bot. Aliases the operator_user role variables; falls back to the operator_user
+# defaults when that role did not run in the play.
+freqtrade_user: "{{ operator_user_name | default('operator') }}"
+# Numeric id of freqtrade_user (sets XDG_RUNTIME_DIR).
+freqtrade_user_uid: "{{ operator_user_uid | default(10000) }}"
+# Home directory of freqtrade_user.
+freqtrade_user_home: "{{ operator_user_home | default('/home/' ~ freqtrade_user) }}"
+# Home directory of the operator account that runs Caddy (see obsidian_caddy_user_home).
+freqtrade_caddy_user_home: >-
+  {{ operator_user_home | default('/home/' ~ (operator_user_name | default('operator'))) }}

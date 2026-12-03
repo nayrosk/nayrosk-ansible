@@ -1,0 +1,22 @@
+---
+# Directory of the route entry point snippet, and the other snippet directory, mounted as installed when the
+# candidate is validated. podman_monitoring_route_kind is set by tasks/route.yml.
+podman_monitoring_route_directory: "{{ 'sites.d' if podman_monitoring_route_kind == 'site' else 'routes.d' }}"
+podman_monitoring_route_other_directory: "{{ 'routes.d' if podman_monitoring_route_kind == 'site' else 'sites.d' }}"
+# Minimal Caddyfiles that import only a candidate snippet, to explain why it was rejected. They hold no secret.
+# The second site block makes an unclosed brace in the snippet an error instead of a silent merge.
+podman_monitoring_route_diagnostic_caddyfile:
+  route: |
+    http://127.0.0.1:1 {
+    	import /etc/caddy/routes.d/{{ podman_monitoring_route_name }}.caddy
+    }
+
+    http://127.0.0.1:2 {
+    	respond 404
+    }
+  site: |
+    import /etc/caddy/sites.d/{{ podman_monitoring_route_name }}.caddy
+
+    http://127.0.0.1:2 {
+    	respond 404
+    }

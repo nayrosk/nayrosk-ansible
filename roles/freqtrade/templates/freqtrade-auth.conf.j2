@@ -1,0 +1,7 @@
+# Managed by Ansible (role freqtrade).
+# Caddy JSON access log of the FreqUI site. A failed login is a 401 answer to POST /api/v1/token/login, with or
+# without a query string. Other 401 answers are not counted: FreqUI renews expired tokens on 401, which would ban
+# legitimate users. The client address is request.remote_ip, which Caddy writes before the uri and the status.
+[Definition]
+failregex = ^.*"remote_ip":"<HOST>".*"uri":"/api/v1/token/login(?:\?[^"]*)?".*"status":401\b
+datepattern = "ts":{EPOCH}

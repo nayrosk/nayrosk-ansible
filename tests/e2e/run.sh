@@ -4,6 +4,7 @@
 #
 #   tests/e2e/run.sh          run 1 (first_install), run 2 (must be idempotent), verify, then
 #                             install_obsidian.yml twice (the second run must be idempotent), verify,
+#                             prepare_freqtrade.yml, install_freqtrade.yml twice (same), verify,
 #                             install_libvirt.yml twice (same), verify, teardown
 #   tests/e2e/run.sh clean    remove the VM container and its overlay disk
 #
@@ -236,6 +237,22 @@ verify_obsidian() {
   playbook tests/e2e/verify_obsidian.yml 2>&1 | tee "$LOG_DIR/verify-obsidian.log"
 }
 
+freqtrade_run_1() {
+  log "freqtrade prepare and run 1"
+  playbook tests/e2e/prepare_freqtrade.yml 2>&1 | tee "$LOG_DIR/freqtrade-prepare.log"
+  playbook playbooks/install_freqtrade.yml 2>&1 | tee "$LOG_DIR/freqtrade-run1.log"
+}
+
+freqtrade_run_2() {
+  log "freqtrade run 2 (idempotence)"
+  playbook playbooks/install_freqtrade.yml 2>&1 | tee "$LOG_DIR/freqtrade-run2.log" | tests/e2e/check-idempotence.sh
+}
+
+verify_freqtrade() {
+  log "verify freqtrade"
+  playbook tests/e2e/verify_freqtrade.yml 2>&1 | tee "$LOG_DIR/verify-freqtrade.log"
+}
+
 libvirt_run_1() {
   log "libvirt run 1"
   playbook playbooks/install_libvirt.yml 2>&1 | tee "$LOG_DIR/libvirt-run1.log"
@@ -270,6 +287,9 @@ main() {
   obsidian_run_1
   obsidian_run_2
   verify_obsidian
+  freqtrade_run_1
+  freqtrade_run_2
+  verify_freqtrade
   libvirt_run_1
   libvirt_run_2
   verify_libvirt

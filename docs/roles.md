@@ -132,6 +132,8 @@ Run node_exporter as a rootful quadlet and Caddy as a rootless quadlet in front 
 | `podman_monitoring_caddy_basic_auth_user` | str | `operator` | no | Basic auth user protecting every Caddy route. |
 | `podman_monitoring_caddy_basic_auth_hash` | str | secret | no | Bcrypt hash of the basic auth password, as printed by `caddy hash-password`. Defaults to the vault variable `vault_caddy_basic_auth_hash`, which must then be set. |
 | `podman_monitoring_caddy_extra_site_addresses` | list of str | `[]` | no | Site addresses served by Caddy in addition to the hostname, the local IP and the public IP. |
+| `podman_monitoring_caddy_basic_auth_excluded_paths` | list of str | `[]` | no | Caddy path matchers of the main site served without basic auth, for example `/obsidian-api/*`. For services that authenticate their clients themselves. |
+| `podman_monitoring_caddy_extra_ports` | list of int | `[]` | no | Extra TCP ports published by the Caddy container, for sites added through the route entry point with `podman_monitoring_route_type=site`. The firewall must allow them. |
 | `podman_monitoring_host_loopback_ip` | str | `169.254.1.3` | no | Link-local address that the pasta instance of the Caddy container maps to the host loopback. `host.containers.internal` resolves to it inside Caddy. It must differ from podman's own `169.254.1.2`. |
 | `podman_monitoring_user` | str | `{{ operator_user_name \| default('operator') }}` | no | Rootless account running Caddy. Defaults to the operator_user role account. Falls back to `operator` when the operator_user role did not run in the play. |
 | `podman_monitoring_user_uid` | int | `{{ operator_user_uid \| default(10000) }}` | no | Numeric id of `podman_monitoring_user`. Falls back to 10000 without the operator_user role. |
@@ -186,6 +188,35 @@ Ban repeated SSH and Caddy authentication failures through UFW.
 | `fail2ban_ignoreip_extra` | list of str | `[]` | no | Extra addresses or networks never banned, public ones included. |
 | `fail2ban_caddy_log_owner` | str | `{{ podman_monitoring_user \| default(operator_user_name \|...` (truncated, see `defaults/main.yml`) | no | Account running Caddy, owner and group of the access log created when missing. |
 | `fail2ban_caddy_log` | str | `{{ podman_monitoring_user_home \| default(operator_user_ho...` (truncated, see `defaults/main.yml`) | no | Caddy JSON access log watched by the `caddy-auth` jail. |
+
+## freqtrade
+
+Run the Alif Freqtrade bot in a rootless Podman quadlet, with FreqUI behind Caddy.
+
+| Variable | Type | Default | Required | Description |
+| --- | --- | --- | --- | --- |
+| `freqtrade_version` | str | pinned in `defaults/main.yml` | no | Freqtrade release, documentation only. The image is pulled by `freqtrade_image_digest`. |
+| `freqtrade_image_digest` | str | pinned in `defaults/main.yml` | no | Digest of `docker.io/freqtradeorg/freqtrade:<freqtrade_version>` the quadlet runs. |
+| `freqtrade_alif_repo` | str | `git@github.com:nayrosk/alif.git` | no | Git repository holding `user_data/strategies/` and `user_data/config.json`. |
+| `freqtrade_alif_version` | str | pinned in `defaults/main.yml` | yes | Commit of `freqtrade_alif_repo` deployed on the host. Use a full SHA. A change restarts the bot. |
+| `freqtrade_alif_deploy_key` | str | secret | yes | Read-only deploy key of `freqtrade_alif_repo`, OpenSSH private key. Empty for a repository that needs no key. The role default aliases the vault variable `vault_freqtrade_alif_deploy_key`. |
+| `freqtrade_dry_run` | bool | `true` | no | Simulated trading on live prices. Set to false only to trade real funds. The trade database differs between the two modes (`tradesv3.dryrun.sqlite` and `tradesv3.sqlite`). |
+| `freqtrade_dry_run_wallet` | float | `1000` | no | Starting balance of the simulated wallet, in the stake currency of the strategy configuration. |
+| `freqtrade_hyperliquid_wallet_address` | str | secret | yes | Address of the Hyperliquid main account. The role default aliases the vault variable `vault_freqtrade_hyperliquid_wallet_address`. |
+| `freqtrade_hyperliquid_private_key` | str | secret | yes | Private key of a Hyperliquid API wallet authorized on the main account. It can trade, not withdraw. The role default aliases the vault variable `vault_freqtrade_hyperliquid_private_key`. |
+| `freqtrade_telegram_enabled` | bool | `true` | no | Telegram notifications and commands. When false, the Telegram variables are not read. |
+| `freqtrade_telegram_token` | str | secret | no | Token of the Telegram bot. Required when `freqtrade_telegram_enabled` is true. The role default aliases the vault variable `vault_freqtrade_telegram_token`, empty when it is absent. |
+| `freqtrade_telegram_chat_id` | str | secret | no | Chat that receives the notifications and may send commands. Required when `freqtrade_telegram_enabled` is true. The role default aliases the vault variable `vault_freqtrade_telegram_chat_id`, empty when it is absent. |
+| `freqtrade_api_username` | str | `alif` | no | Login of the REST API and FreqUI. |
+| `freqtrade_api_password` | str | secret | yes | Password of the REST API and FreqUI, 16 characters or more. The role default aliases the vault variable `vault_freqtrade_api_password`. |
+| `freqtrade_api_jwt_secret_key` | str | secret | yes | Signing key of the API tokens, 32 characters or more. The role default aliases the vault variable `vault_freqtrade_api_jwt_secret_key`. |
+| `freqtrade_api_ws_token` | str | secret | yes | Token of the message websocket, 32 characters or more. The role default aliases the vault variable `vault_freqtrade_api_ws_token`. |
+| `freqtrade_api_port` | int | `8080` | no | Loopback port the REST API and FreqUI are published on. The container listens on 8080. |
+| `freqtrade_ui_port` | int | `8443` | no | Port of the Caddy site serving FreqUI over HTTPS with the local_ca certificate. Must be listed in `podman_monitoring_caddy_extra_ports`. |
+| `freqtrade_user` | str | `{{ operator_user_name \| default('operator') }}` | no | Rootless account running the bot. Falls back to `operator` without the operator_user role. |
+| `freqtrade_user_uid` | int | `{{ operator_user_uid \| default(10000) }}` | no | Numeric id of `freqtrade_user`. Falls back to 10000 without the operator_user role. |
+| `freqtrade_user_home` | str | `{{ operator_user_home \| default('/home/' ~ freqtrade_user...` (truncated, see `defaults/main.yml`) | no | Home directory of `freqtrade_user`. |
+| `freqtrade_caddy_user_home` | str | `{{ operator_user_home \| default('/home/' ~ (operator_user...` (truncated, see `defaults/main.yml`) | no | Home directory of the operator account that runs Caddy. When the inventory overrides `podman_monitoring_user_home`, set this variable to the same value. |
 
 ## libvirt
 

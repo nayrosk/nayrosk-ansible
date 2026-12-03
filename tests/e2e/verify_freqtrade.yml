@@ -1,0 +1,178 @@
+---
+- name: Verify Freqtrade on the end-to-end host
+  hosts: freqtrade
+  gather_facts: false
+  vars:
+    verify_ca_path: "{{ playbook_dir }}/../../artifacts/{{ inventory_hostname }}/ca.crt"
+    verify_operator_environment:
+      XDG_RUNTIME_DIR: /run/user/10000
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/10000/bus
+    verify_ui_url: "https://{{ hostname }}:9443"
+    verify_ui_curl:
+      - curl
+      - -s
+      - --cacert
+      - "{{ verify_ca_path }}"
+      - --resolve
+      - "{{ hostname }}:9443:127.0.0.1"
+  roles:
+    - role: bootstrap_connection
+      tags: [always, bootstrap_connection]
+  tasks:
+    - name: Read the state of the Freqtrade user unit
+      ansible.builtin.systemd_service:
+        name: freqtrade.service
+        scope: user
+      become: true
+      become_user: operator
+      environment: "{{ verify_operator_environment }}"
+      register: verify_freqtrade_unit
+
+    - name: Check the Freqtrade user unit is active
+      ansible.builtin.assert:
+        that: verify_freqtrade_unit.status.ActiveState == 'active'
+        fail_msg: "{{ verify_freqtrade_unit.status.ActiveState }}"
+        quiet: true
+
+    - name: Read the Freqtrade container health as the operator
+      ansible.builtin.command: podman inspect --format {{ '{{.State.Health.Status}}' }} systemd-freqtrade
+      become: true
+      become_user: operator
+      environment: "{{ verify_operator_environment }}"
+      register: verify_freqtrade_health
+      changed_when: false
+      retries: 30
+      delay: 5
+      until: verify_freqtrade_health.stdout | default('') | trim == 'healthy'
+
+    - name: Read the requests served by the Hyperliquid stand-in
+      ansible.builtin.command: journalctl --user -u hyperliquid-mock --no-pager -o cat
+      become: true
+      become_user: operator
+      environment: "{{ verify_operator_environment }}"
+      register: verify_freqtrade_mock
+      changed_when: false
+
+    - name: Check the bot loaded its markets and candles from the stand-in
+      ansible.builtin.assert:
+        that:
+          - verify_freqtrade_mock.stdout is search('request metaAndAssetCtxs')
+          - verify_freqtrade_mock.stdout is search('request candleSnapshot')
+        fail_msg: "{{ verify_freqtrade_mock.stdout_lines[-20:] }}"
+        quiet: true
+
+    - name: Read the secrets file
+      ansible.builtin.stat:
+        path: /home/operator/.freqtrade/user_data/config.secrets.json
+      become: true
+      register: verify_freqtrade_secrets
+
+    - name: Check the secrets file belongs to the operator alone
+      ansible.builtin.assert:
+        that:
+          - verify_freqtrade_secrets.stat.exists
+          - verify_freqtrade_secrets.stat.pw_name == 'operator'
+          - verify_freqtrade_secrets.stat.mode == '0600'
+        quiet: true
+
+    - name: Check the API port is published on the loopback only
+      ansible.builtin.command: ss -Htln sport = :8080
+      register: verify_freqtrade_listen
+      changed_when: false
+
+    - name: Assert the API listens on 127.0.0.1 only
+      ansible.builtin.assert:
+        that:
+          - verify_freqtrade_listen.stdout_lines | length > 0
+          - verify_freqtrade_listen.stdout_lines | reject('search', '127\.0\.0\.1:8080') | list | length == 0
+        fail_msg: "{{ verify_freqtrade_listen.stdout_lines }}"
+        quiet: true
+
+    - name: Request FreqUI through Caddy without credentials
+      ansible.builtin.command:
+        argv: "{{ verify_ui_curl + ['-o', '/dev/null', '-w', '%{http_code}', verify_ui_url ~ '/'] }}"
+      delegate_to: localhost
+      become: false
+      register: verify_freqtrade_ui
+      changed_when: false
+
+    - name: Log in to the API through Caddy
+      ansible.builtin.command:
+        argv: >-
+          {{ verify_ui_curl + ['-X', 'POST', '-u', 'alif:' ~ freqtrade_api_password,
+             verify_ui_url ~ '/api/v1/token/login'] }}
+      delegate_to: localhost
+      become: false
+      register: verify_freqtrade_login
+      changed_when: false
+      no_log: true
+
+    - name: Read the running configuration through Caddy
+      ansible.builtin.command:
+        argv: >-
+          {{ verify_ui_curl + ['-H', 'Authorization: Bearer ' ~ verify_freqtrade_token,
+             verify_ui_url ~ '/api/v1/show_config'] }}
+      vars:
+        verify_freqtrade_token: "{{ (verify_freqtrade_login.stdout | from_json).access_token }}"
+      delegate_to: localhost
+      become: false
+      register: verify_freqtrade_config
+      changed_when: false
+      no_log: true
+
+    - name: Check FreqUI, the login and the dry run
+      ansible.builtin.assert:
+        that:
+          - verify_freqtrade_ui.stdout == '200'
+          - (verify_freqtrade_config.stdout | from_json).dry_run
+          - (verify_freqtrade_config.stdout | from_json).strategy == 'E2EStrategy'
+          - (verify_freqtrade_config.stdout | from_json).exchange == 'hyperliquid'
+        fail_msg: FreqUI answered {{ verify_freqtrade_ui.stdout }}, or the bot does not run the e2e strategy in dry run.
+        quiet: true
+
+    - name: Fail one login through Caddy
+      ansible.builtin.command:
+        argv: "{{ verify_ui_curl + ['-o', '/dev/null', '-w', '%{http_code}', '-X', 'POST', '-u', 'alif:wrong',
+          verify_ui_url ~ '/api/v1/token/login'] }}"
+      delegate_to: localhost
+      become: false
+      register: verify_freqtrade_bad_login
+      changed_when: false
+
+    - name: Count the failed logins the jail filter matches in the FreqUI access log
+      ansible.builtin.command:
+        argv:
+          - fail2ban-regex
+          - /home/operator/.caddy/logs/freqtrade-access.log
+          - /etc/fail2ban/filter.d/freqtrade-auth.conf
+      become: true
+      register: verify_freqtrade_regex
+      changed_when: false
+
+    - name: Read the freqtrade-auth jail
+      ansible.builtin.command: fail2ban-client status freqtrade-auth
+      become: true
+      register: verify_freqtrade_jail
+      changed_when: false
+
+    - name: Check the failed login is counted and the successful one is not
+      ansible.builtin.assert:
+        that:
+          - verify_freqtrade_bad_login.stdout == '401'
+          - verify_freqtrade_regex.stdout is search('Failregex:\s+1 total')
+          - verify_freqtrade_jail.rc == 0
+        fail_msg: >-
+          {{ verify_freqtrade_bad_login.stdout }} /
+          {{ verify_freqtrade_regex.stdout_lines | select('search', 'Failregex') | list }}
+        quiet: true
+
+    - name: Read the UFW rules
+      ansible.builtin.command: ufw status
+      become: true
+      register: verify_freqtrade_ufw
+      changed_when: false
+
+    - name: Check UFW allows the FreqUI port
+      ansible.builtin.assert:
+        that: verify_freqtrade_ufw.stdout is search('8443/tcp\s+ALLOW')
+        quiet: true

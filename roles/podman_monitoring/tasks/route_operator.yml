@@ -16,7 +16,7 @@
       block:
         - name: Find the installed routes
           ansible.builtin.find:
-            paths: "{{ podman_monitoring_user_home }}/.caddy/routes.d"
+            paths: "{{ podman_monitoring_user_home }}/.caddy/{{ podman_monitoring_route_directory }}"
             patterns: "*.caddy"
           register: podman_monitoring_route_installed
 
@@ -57,7 +57,10 @@
                   - -v
                   - "{{ podman_monitoring_user_home }}/.caddy/certs:/certs:ro"
                   - -v
-                  - "{{ podman_monitoring_route_tmp.path }}:/etc/caddy/routes.d:ro"
+                  - "{{ podman_monitoring_user_home }}/.caddy/{{ podman_monitoring_route_other_directory }}:\
+                    /etc/caddy/{{ podman_monitoring_route_other_directory }}:ro"
+                  - -v
+                  - "{{ podman_monitoring_route_tmp.path }}:/etc/caddy/{{ podman_monitoring_route_directory }}:ro"
                   - --tmpfs
                   - /logs
                   - --tmpfs
@@ -72,22 +75,16 @@
               changed_when: false
               no_log: true
           rescue:
-            # The second site block makes an unclosed brace in the snippet an error instead of a silent merge.
+            # See vars/main.yml.
             - name: Write a minimal Caddyfile that imports only the candidate route
               ansible.builtin.copy:
-                content: |
-                  http://127.0.0.1:1 {
-                  	import /etc/caddy/routes.d/{{ podman_monitoring_route_name }}.caddy
-                  }
-
-                  http://127.0.0.1:2 {
-                  	respond 404
-                  }
+                content: "{{ podman_monitoring_route_diagnostic_caddyfile[podman_monitoring_route_kind] }}"
                 dest: "{{ podman_monitoring_route_tmp.path }}/diagnostic.Caddyfile"
                 mode: "0640"
               changed_when: false
 
-            # Mounts only the diagnostic Caddyfile and the candidate: no installed Caddyfile, certs or other routes.
+            # Mounts only the diagnostic Caddyfile, the candidate and the server certificate (a site snippet loads it
+            # with its tls directive): no installed Caddyfile or other routes. Caddy never prints the key.
             - name: Validate the candidate route alone to explain the rejection
               ansible.builtin.command:
                 argv:
@@ -99,8 +96,10 @@
                   - -v
                   - "{{ podman_monitoring_route_tmp.path }}/diagnostic.Caddyfile:/etc/caddy/Caddyfile:ro"
                   - -v
+                  - "{{ podman_monitoring_user_home }}/.caddy/certs:/certs:ro"
+                  - -v
                   - "{{ podman_monitoring_route_tmp.path }}/{{ podman_monitoring_route_name }}.caddy:\
-                    /etc/caddy/routes.d/{{ podman_monitoring_route_name }}.caddy:ro"
+                    /etc/caddy/{{ podman_monitoring_route_directory }}/{{ podman_monitoring_route_name }}.caddy:ro"
                   - --tmpfs
                   - /logs
                   - --tmpfs
@@ -133,7 +132,9 @@
         - name: Install the route
           ansible.builtin.copy:
             content: "{{ podman_monitoring_route_content }}"
-            dest: "{{ podman_monitoring_user_home }}/.caddy/routes.d/{{ podman_monitoring_route_name }}.caddy"
+            dest: >-
+              {{ podman_monitoring_user_home }}/.caddy/{{ podman_monitoring_route_directory }}/{{
+              podman_monitoring_route_name }}.caddy
             owner: "{{ podman_monitoring_user }}"
             group: "{{ podman_monitoring_user }}"
             mode: "0640"

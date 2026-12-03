@@ -1,0 +1,129 @@
+---
+- name: Check the prerequisites of install_base.yml
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ freqtrade_user_home }}/.config/containers/systemd"
+    - "{{ freqtrade_caddy_user_home }}/.caddy/sites.d"
+  register: freqtrade_prerequisites
+
+- name: Assert the prerequisites of install_base.yml
+  ansible.builtin.assert:
+    that: item.stat.isdir | default(false)
+    fail_msg: Run playbooks/install_base.yml first.
+    quiet: true
+  loop: "{{ freqtrade_prerequisites.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Read the Caddy quadlet
+  ansible.builtin.slurp:
+    src: "{{ freqtrade_caddy_user_home }}/.config/containers/systemd/caddy.container"
+  register: freqtrade_caddy_quadlet
+
+- name: Check Caddy publishes the FreqUI port
+  ansible.builtin.assert:
+    that: >-
+      ('PublishPort=' ~ freqtrade_ui_port ~ ':' ~ freqtrade_ui_port) in
+      (freqtrade_caddy_quadlet.content | b64decode).splitlines()
+    fail_msg: >-
+      Add {{ freqtrade_ui_port }} to podman_monitoring_caddy_extra_ports and run playbooks/install_base.yml
+      with the podman_monitoring tag first.
+    quiet: true
+
+# Fails before any change, without showing the values.
+- name: Check the API secrets
+  ansible.builtin.assert:
+    that:
+      - freqtrade_api_password is string
+      - freqtrade_api_password | length >= 16
+      - freqtrade_api_jwt_secret_key is string
+      - freqtrade_api_jwt_secret_key | length >= 32
+      - freqtrade_api_ws_token is string
+      - freqtrade_api_ws_token | length >= 32
+    fail_msg: >-
+      Set vault_freqtrade_api_password (16 characters or more), vault_freqtrade_api_jwt_secret_key and
+      vault_freqtrade_api_ws_token (32 characters or more each).
+    quiet: true
+  no_log: true
+
+- name: Check the Telegram settings
+  ansible.builtin.assert:
+    that:
+      - freqtrade_telegram_token | length > 0
+      - freqtrade_telegram_chat_id | string | length > 0
+    fail_msg: >-
+      Set vault_freqtrade_telegram_token and vault_freqtrade_telegram_chat_id, or freqtrade_telegram_enabled
+      to false.
+    quiet: true
+  when: freqtrade_telegram_enabled | bool
+  no_log: true
+
+# The bot runs rootless as the operator. bootstrap_connection sets ansible_become as a host fact (false when it
+# connects as root), which beats the become keyword: include parameters are the only scoped way to outrank it,
+# so the switch to the operator is passed as include vars.
+- name: Install the bot as the operator
+  ansible.builtin.include_tasks: operator.yml
+  vars:
+    ansible_become: true
+    ansible_become_user: "{{ freqtrade_user }}"
+
+# A site of its own: FreqUI references its files and pages from the root (/assets, /trade), so it cannot live
+# under a path of the main site. The site has no Caddy basic auth: FreqUI has its own login, and failed logins
+# feed the freqtrade-auth fail2ban jail below.
+- name: Install the Caddy site for FreqUI
+  ansible.builtin.include_role:
+    name: podman_monitoring
+    tasks_from: route
+  vars:
+    podman_monitoring_route_name: freqtrade
+    podman_monitoring_route_type: site
+    podman_monitoring_user_home: "{{ freqtrade_caddy_user_home }}"
+    podman_monitoring_route_content: |
+      :{{ freqtrade_ui_port }} {
+      	tls /certs/server.crt /certs/server.key
+      	log {
+      		output file /logs/{{ freqtrade_caddy_log | basename }}
+      		format json
+      	}
+      	header {
+      		Strict-Transport-Security "max-age=31536000"
+      		X-Content-Type-Options nosniff
+      		Referrer-Policy no-referrer
+      	}
+      	reverse_proxy host.containers.internal:{{ freqtrade_api_port }}
+      }
+
+- name: Apply the pending Caddy restart
+  ansible.builtin.meta: flush_handlers
+
+- name: Allow the FreqUI port in the firewall
+  community.general.ufw:
+    rule: allow
+    port: "{{ freqtrade_ui_port | string }}"
+    proto: tcp
+    comment: FreqUI (Caddy)
+
+# fail2ban refuses a jail whose log file is missing. Caddy creates it when it loads the site.
+- name: Wait for the FreqUI access log
+  ansible.builtin.wait_for:
+    path: "{{ freqtrade_caddy_log }}"
+    timeout: 60
+
+- name: Install the freqtrade-auth fail2ban filter
+  ansible.builtin.template:
+    src: freqtrade-auth.conf.j2
+    dest: /etc/fail2ban/filter.d/freqtrade-auth.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload fail2ban
+
+- name: Install the freqtrade-auth fail2ban jail
+  ansible.builtin.template:
+    src: freqtrade.local.j2
+    dest: /etc/fail2ban/jail.d/20-freqtrade.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload fail2ban

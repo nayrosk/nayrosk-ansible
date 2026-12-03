@@ -12,6 +12,7 @@ host.
 | `playbooks/install_base.yml` | all | the 17 roles below |
 | `playbooks/install_rocm.yml` | `gpu` group | `bootstrap_connection`, `rocm`, `gpu_metrics_exporter` |
 | `playbooks/install_obsidian.yml` | `obsidian` group | `bootstrap_connection`, `obsidian` |
+| `playbooks/install_freqtrade.yml` | `freqtrade` group | `bootstrap_connection`, `freqtrade` |
 | `playbooks/install_libvirt.yml` | `libvirt` group | `bootstrap_connection`, `libvirt`, `libvirt_exporter` |
 
 The optional playbooks run after `install_base.yml`: they reuse the operator account and add their route
@@ -104,6 +105,11 @@ flowchart LR
   `/obsidian/` through a `routes.d` snippet, and the Local REST API of the vault (`127.0.0.1:27123`), which
   has no Caddy route and no firewall rule. Local clients authenticate to the API with a bearer key. The vault
   is a directory of the operator, `~/.obsidian-app/vaults/<name>`, mounted in the container.
+- `playbooks/install_freqtrade.yml` adds the rootless container `freqtrade` (the Alif trading bot). Its API and
+  FreqUI are published on `127.0.0.1:8080`. FreqUI needs the root of a site, so Caddy serves it through a
+  `sites.d` snippet: a site of its own on port 8443 (published by Caddy through
+  `podman_monitoring_caddy_extra_ports`), without basic auth, behind the FreqUI login and the fail2ban jail
+  `freqtrade-auth`.
 - The `monitoring` network exists for future rootless services. Caddy is not on it yet. See
   [operations](operations.md#decisions-and-known-limits).
 - fail2ban reads the Caddy JSON access log and bans clients that fail basic auth, and bans SSH brute force.
