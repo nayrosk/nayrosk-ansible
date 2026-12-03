@@ -514,8 +514,8 @@ SSH tunnel.
 `playbooks/install_freqtrade.yml` targets the `freqtrade` group and runs the Alif trading bot (repository
 `nayrosk/alif`) in dry run by default.
 
-1. In the inventory, let Caddy publish the FreqUI port, then run `install_base.yml` (at least the
-   `podman_monitoring` tag):
+1. In the inventory, let Caddy publish the FreqUI port, then run `install_base.yml`, in full or with
+   `TAGS=local_ca,podman_monitoring` (`podman_monitoring` needs the facts of `local_ca`):
 
    ```yaml
    podman_monitoring_caddy_extra_ports: [8443]

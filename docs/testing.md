@@ -44,7 +44,11 @@ flowchart LR
     VF --> O1["install_obsidian.yml<br/>run 1"]
     O1 --> O2["install_obsidian.yml<br/>run 2, idempotence"]
     O2 --> VO[verify_obsidian.yml]
-    VO --> L1["install_libvirt.yml<br/>run 1"]
+    VO --> F0["prepare_freqtrade.yml<br/>fixture repo, Hyperliquid stand-in"]
+    F0 --> F1["install_freqtrade.yml<br/>run 1"]
+    F1 --> F2["install_freqtrade.yml<br/>run 2, idempotence"]
+    F2 --> VT[verify_freqtrade.yml]
+    VT --> L1["install_libvirt.yml<br/>run 1"]
     L1 --> L2["install_libvirt.yml<br/>run 2, idempotence"]
     L2 --> VL[verify_libvirt.yml]
     VL --> T[Teardown]
@@ -59,13 +63,20 @@ flowchart LR
 - `install_obsidian.yml` then runs twice on the same VM, which is in the `obsidian` group of the e2e inventory.
   The second run goes through `check-idempotence.sh` too. The image is about 3.6 GB, so these steps add a few
   minutes.
+- `tests/e2e/prepare_freqtrade.yml` publishes `tests/e2e/fixtures/alif` as a local git repository (the real
+  strategy repository is private) and starts `tests/e2e/fixtures/hyperliquid_mock.py`, an offline stand-in for the
+  Hyperliquid info API (one HYPE perpetual, synthetic candles), as a transient user unit on port 18090. The fixture
+  configuration points the exchange at it through `host.containers.internal` and turns websockets off, so the
+  stage needs no market data. `install_freqtrade.yml` then runs twice, the VM being in the `freqtrade` group. The
+  first start of the container copies the image layers for `keep-id`, which takes a few minutes.
 - `install_libvirt.yml` then runs twice too, the VM being in the `libvirt` group. The VM runs with `-cpu host`,
   so nested KVM gives it `/dev/kvm`. The e2e inventory enables the bridge: run 1 bridges the VM NIC under the
   rollback timer (the QEMU user network gives the bridge the same lease, so SSH keeps working), run 2 must not
   touch it. Passthrough stays off: the VM has no device to pass through. The rollback itself was exercised by
   hand on a kept VM (`make e2e KEEP=1`, then a run that forces the post-apply check to fail).
 - Logs go to `artifacts/e2e/` (`run1.log`, `run2.log`, `verify.log`, `obsidian-run1.log`, `obsidian-run2.log`,
-  `verify-obsidian.log`, `libvirt-run1.log`, `libvirt-run2.log`, `verify-libvirt.log`, `vm-console.log`).
+  `verify-obsidian.log`, `freqtrade-prepare.log`, `freqtrade-run1.log`, `freqtrade-run2.log`,
+  `verify-freqtrade.log`, `libvirt-run1.log`, `libvirt-run2.log`, `verify-libvirt.log`, `vm-console.log`).
 
 ## What verify checks
 
@@ -94,6 +105,16 @@ flowchart LR
 - The graph view opens: the VM has no browser, so the test opens it with the Obsidian command line client and
   finds its canvas in the application. How it looks in a browser is checked by eye on a real host.
 - The web interface and the API listen on `127.0.0.1` only, and UFW opens neither port.
+
+`tests/e2e/verify_freqtrade.yml` asserts on the Freqtrade state:
+
+- The `freqtrade` user unit is active and its container reports `healthy`.
+- The bot loaded its markets and candles from the Hyperliquid stand-in.
+- `config.secrets.json` belongs to the operator with mode 0600, and the API listens on `127.0.0.1:8080` only.
+- Through the Caddy site on port 8443 (forwarded to `127.0.0.1:9443`): FreqUI answers 200 without basic auth, a
+  login returns a token, and `/api/v1/show_config` reports dry run, the e2e strategy and `hyperliquid`.
+- A failed login answers 401 and is the only line of the FreqUI access log the `freqtrade-auth` filter matches,
+  the jail is loaded, and UFW allows `8443/tcp`.
 
 `tests/e2e/verify_libvirt.yml` asserts on the libvirt state:
 

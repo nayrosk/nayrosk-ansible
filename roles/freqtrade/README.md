@@ -53,7 +53,7 @@ by `playbooks/install_freqtrade.yml` on hosts of the `freqtrade` group.
 | Variable | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
 | `freqtrade_version` | str | pinned in `defaults/main.yml` | no | Freqtrade release, documentation only. The image is pulled by `freqtrade_image_digest`. |
-| `freqtrade_image_digest` | str | `sha256:4792be91fdcd98dc68072ea11fd34f5ae6ba56d002db7a6eef...` (truncated, see `defaults/main.yml`) | no | Digest of `docker.io/freqtradeorg/freqtrade:<freqtrade_version>` the quadlet runs. |
+| `freqtrade_image_digest` | str | pinned in `defaults/main.yml` | no | Digest of `docker.io/freqtradeorg/freqtrade:<freqtrade_version>` the quadlet runs. |
 | `freqtrade_alif_repo` | str | `git@github.com:nayrosk/alif.git` | no | Git repository holding `user_data/strategies/` and `user_data/config.json`. |
 | `freqtrade_alif_version` | str | pinned in `defaults/main.yml` | yes | Commit of `freqtrade_alif_repo` deployed on the host. Use a full SHA. A change restarts the bot. |
 | `freqtrade_alif_deploy_key` | str | secret | yes | Read-only deploy key of `freqtrade_alif_repo`, OpenSSH private key. Empty for a repository that needs no key. The role default aliases the vault variable `vault_freqtrade_alif_deploy_key`. |

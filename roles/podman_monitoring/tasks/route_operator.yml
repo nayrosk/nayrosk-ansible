@@ -83,7 +83,8 @@
                 mode: "0640"
               changed_when: false
 
-            # Mounts only the diagnostic Caddyfile and the candidate: no installed Caddyfile, certs or other routes.
+            # Mounts only the diagnostic Caddyfile, the candidate and the server certificate (a site snippet loads it
+            # with its tls directive): no installed Caddyfile or other routes. Caddy never prints the key.
             - name: Validate the candidate route alone to explain the rejection
               ansible.builtin.command:
                 argv:
@@ -94,6 +95,8 @@
                   - --network=none
                   - -v
                   - "{{ podman_monitoring_route_tmp.path }}/diagnostic.Caddyfile:/etc/caddy/Caddyfile:ro"
+                  - -v
+                  - "{{ podman_monitoring_user_home }}/.caddy/certs:/certs:ro"
                   - -v
                   - "{{ podman_monitoring_route_tmp.path }}/{{ podman_monitoring_route_name }}.caddy:\
                     /etc/caddy/{{ podman_monitoring_route_directory }}/{{ podman_monitoring_route_name }}.caddy:ro"

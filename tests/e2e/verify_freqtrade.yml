@@ -45,6 +45,22 @@
       delay: 5
       until: verify_freqtrade_health.stdout | default('') | trim == 'healthy'
 
+    - name: Read the requests served by the Hyperliquid stand-in
+      ansible.builtin.command: journalctl --user -u hyperliquid-mock --no-pager -o cat
+      become: true
+      become_user: operator
+      environment: "{{ verify_operator_environment }}"
+      register: verify_freqtrade_mock
+      changed_when: false
+
+    - name: Check the bot loaded its markets and candles from the stand-in
+      ansible.builtin.assert:
+        that:
+          - verify_freqtrade_mock.stdout is search('request metaAndAssetCtxs')
+          - verify_freqtrade_mock.stdout is search('request candleSnapshot')
+        fail_msg: "{{ verify_freqtrade_mock.stdout_lines[-20:] }}"
+        quiet: true
+
     - name: Read the secrets file
       ansible.builtin.stat:
         path: /home/operator/.freqtrade/user_data/config.secrets.json
