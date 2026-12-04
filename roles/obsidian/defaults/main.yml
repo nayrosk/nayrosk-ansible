@@ -2,7 +2,7 @@
 # Image tag of lscr.io/linuxserver/obsidian, without the leading v.
 obsidian_version: "1.15.0-ls152"
 # Release of the Local REST API plugin (github.com/coddingtonbear/obsidian-local-rest-api).
-obsidian_rest_api_version: "5.5.2"
+obsidian_rest_api_version: "5.6.0"
 # SHA256 of the plugin release assets. Update them together with obsidian_rest_api_version.
 obsidian_rest_api_checksums:
   main.js: sha256:90494b6444c5fede5d12f97346aab839265b5c7a09520fe87b4efc22360b6cd8
