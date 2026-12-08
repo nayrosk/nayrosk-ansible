@@ -1,3 +1,3 @@
 # Stand-in for ghcr.io/nayrosk/alif (private): the same layout, with the e2e strategy and configuration.
-FROM docker.io/freqtradeorg/freqtrade:2026.11@sha256:4792be91fdcd98dc68072ea11fd34f5ae6ba56d002db7a6eef81f6379d8a846f
+FROM docker.io/freqtradeorg/freqtrade:2026.11@sha256:342adf39b52d753acd04a696c2c8f908c1457ef847457da9582bfe1f2c9e7365
 COPY --chown=1000:1000 user_data/ /alif/user_data/
